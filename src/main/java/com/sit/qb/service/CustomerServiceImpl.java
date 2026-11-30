@@ -6,65 +6,75 @@ import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import com.sit.qb.entity.Customer;
-import com.sit.qb.repository.CustomerRepository;
+import com.sit.qb.dtos.CustomerProfileCreateDto;
+import com.sit.qb.dtos.ProfileResponseDto;
+import com.sit.qb.entity.CustomerProfile;
+import com.sit.qb.entity.User;
+import com.sit.qb.entity.UserRole;
+import com.sit.qb.exceptions.ConflictException;
+import com.sit.qb.exceptions.ResourceNotFoundException;
+import com.sit.qb.projections.CustomerSummary;
+import com.sit.qb.repository.CustomerProfileRepository;
+import com.sit.qb.repository.UserRepository;
 
 @Service
 public class CustomerServiceImpl {
 
-	@Autowired
-	private CustomerRepository repository;
+    @Autowired
+    private CustomerProfileRepository repository;
 
-	public Customer register(Customer customer) {
+    @Autowired
+    private UserRepository userRepository;
 
-		return repository.save(customer);
-	}
+    public ProfileResponseDto createProfile(CustomerProfileCreateDto dto) {
+        User user = userRepository.findById(dto.getUserId())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + dto.getUserId()));
 
-	public List<Customer> mulitAddCustom(List<Customer> customers) {
-		// TODO Auto-generated method stub
-		return repository.saveAll(customers);
-	}
+        if (user.getRole() != UserRole.CUSTOMER) {
+            throw new ConflictException("User is not registered as a customer");
+        }
 
-	public Customer getCustomerByName(String name) {
-		// TODO Auto-generated method stub
-		return repository.getByName(name);
-	}
+        if (repository.findByUser_Id(user.getId()).isPresent()) {
+            throw new ConflictException("Profile already exists for this user");
+        }
 
-	public Customer getCustomerById(Long id) {
-		// TODO Auto-generated method stub
-		Optional<Customer> customer = repository.findById(id);
-		if (customer.isPresent()) {
-			return customer.get();
-		}
-		return null;
-	}
+        CustomerProfile profile = new CustomerProfile();
+        profile.setName(dto.getName());
+        profile.setPhone(dto.getPhone());
+        profile.setAddress(dto.getAddress());
+        profile.setUser(user);
+        profile = repository.save(profile);
 
-	public List<Customer> getAllcustomers() {
-		// TODO Auto-generated method stub
-		return repository.findAll();
-	}
+        return new ProfileResponseDto(
+                profile.getId(), user.getId(),
+                profile.getName(), profile.getPhone(),
+                profile.getAddress(), user.getRole().name());
+    }
 
-	public void deleteCustomer(Long id) {
-		// TODO Auto-generated method stub
-		repository.deleteById(id);
+    public CustomerProfile getCustomer(Long id) {
+        Optional<CustomerProfile> customer = repository.findById(id);
+        return customer.orElse(null);
+    }
 
-	}
+    public CustomerProfile getCustomerByName(String name) {
+        int res = 10 / 0; // intentional — tests ArithmeticException handler (do not remove)
+        Optional<CustomerProfile> customer = repository.findByName(name);
+        return customer.orElse(null);
+    }
 
-	public void updateCustomer(Long id, Customer customer) {
-		// TODO Auto-generated method stub
+    public CustomerProfile getCustomerByEmail_Phone(String email, String phone) {
+        return repository.findByUser_EmailAndPhone(email, phone).orElse(null);
+    }
 
-		repository.save(customer);
+    public List<CustomerProfile> getAllCustomers() {
+        return repository.findAll();
+    }
 
-	}
+    public void deleteCustomer(Long id) {
+        repository.deleteById(id);
+    }
 
-	public Customer getCustomerByEmail_Phone(String email, String phone) {
-		// TODO Auto-generated method stub
-
-		Optional<Customer> customer = repository.findByEmailAndPhone(email, phone);
-		if (customer.isPresent()) {
-			return customer.get();
-		}
-		return null;
-	}
-
+    public List<CustomerSummary> getCustomerSummary() {
+        return repository.findAllProjectedBy();
+    }
 }
